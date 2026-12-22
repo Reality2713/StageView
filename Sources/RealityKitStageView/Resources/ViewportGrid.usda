@@ -458,8 +458,8 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_smoothstep_float"
                 float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MinorXFwidth.outputs:out>
-                float inputs:low = 0.18
-                float inputs:high = 0.5
+                float inputs:low = 0.06
+                float inputs:high = 0.22
                 float outputs:out
             }
 
@@ -580,8 +580,8 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_smoothstep_float"
                 float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MinorZFwidth.outputs:out>
-                float inputs:low = 0.18
-                float inputs:high = 0.5
+                float inputs:low = 0.06
+                float inputs:high = 0.22
                 float outputs:out
             }
 
@@ -704,8 +704,8 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_smoothstep_float"
                 float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MajorXFwidth.outputs:out>
-                float inputs:low = 0.18
-                float inputs:high = 0.5
+                float inputs:low = 0.06
+                float inputs:high = 0.22
                 float outputs:out
             }
 
@@ -826,8 +826,8 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_smoothstep_float"
                 float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MajorZFwidth.outputs:out>
-                float inputs:low = 0.18
-                float inputs:high = 0.5
+                float inputs:low = 0.06
+                float inputs:high = 0.22
                 float outputs:out
             }
 
@@ -1198,12 +1198,54 @@ def Xform "Root"
                 float outputs:out
             }
 
-            # Fade origin axes smoothly to zero at the exact same circle boundary
-            # so they never stick out past the circular grid disc or clip hard.
-            def Shader "AxisEdgeFadeFactor"
+            # ── Grazing-angle horizon fade (prevents horizon line stacking / Moire) ──
+
+            def Shader "ViewDirection"
+            {
+                uniform token info:id = "ND_realitykit_viewdirection_vector3"
+                string inputs:space = "world"
+                vector3f outputs:out
+            }
+
+            def Shader "ViewDirectionChannels"
+            {
+                uniform token info:id = "ND_separate3_vector3"
+                vector3f inputs:in.connect = </Root/Looks/ViewportGridMaterial/ViewDirection.outputs:out>
+                float outputs:outx
+                float outputs:outy
+                float outputs:outz
+            }
+
+            def Shader "ViewDirectionYAbs"
+            {
+                uniform token info:id = "ND_absval_float"
+                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/ViewDirectionChannels.outputs:outy>
+                float outputs:out
+            }
+
+            def Shader "HorizonFadeFactor"
+            {
+                uniform token info:id = "ND_smoothstep_float"
+                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/ViewDirectionYAbs.outputs:out>
+                float inputs:low = 0.02
+                float inputs:high = 0.2
+                float outputs:out
+            }
+
+            def Shader "CombinedFadeFactor"
             {
                 uniform token info:id = "ND_multiply_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeFactor.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/HorizonFadeFactor.outputs:out>
+                float outputs:out
+            }
+
+            # Fade origin axes smoothly to zero at both the circle boundary and
+            # the grazing horizon so they never clip hard or stack.
+            def Shader "AxisEdgeFadeFactor"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/CombinedFadeFactor.outputs:out>
                 float inputs:in2 = 1
                 float outputs:out
             }
@@ -1262,7 +1304,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_multiply_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorMaskVisible.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeFactor.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/CombinedFadeFactor.outputs:out>
                 float outputs:out
             }
 
@@ -1270,7 +1312,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_multiply_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorMaskVisible.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeFactor.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/CombinedFadeFactor.outputs:out>
                 float outputs:out
             }
 

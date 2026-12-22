@@ -652,8 +652,8 @@ def Material "ViewportGridMaterial"
             ]),
             shader("\(label)\(axis)MoireStep", id: "ND_smoothstep_float", [
                 "float inputs:in.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)Fwidth.outputs:out>",
-                "float inputs:low = 0.18",
-                "float inputs:high = 0.5",
+                "float inputs:low = 0.06",
+                "float inputs:high = 0.22",
                 "float outputs:out"
             ]),
             shader("\(label)\(axis)MoireFade", id: "ND_subtract_float", [
