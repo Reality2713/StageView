@@ -143,10 +143,14 @@ struct ViewportTuningTests {
         let minor1x = try #require(floatParameter("minorLineHalfWidthPx", on: entity))
         let major1x = try #require(floatParameter("majorLineHalfWidthPx", on: entity))
         let axis1x = try #require(floatParameter("axisLineHalfWidthPx", on: entity))
+        let edgeStart = try #require(floatParameter("edgeFadeStart", on: entity))
+        let edgeEnd = try #require(floatParameter("edgeFadeEnd", on: entity))
 
         #expect(minor1x > 0)
         #expect(major1x > minor1x)
         #expect(axis1x > major1x)
+        #expect(edgeStart > 0)
+        #expect(edgeEnd > edgeStart)
 
         RealityKitGrid.updateProceduralGrid(
             entity: entity,

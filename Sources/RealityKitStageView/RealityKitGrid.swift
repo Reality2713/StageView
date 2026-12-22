@@ -177,6 +177,7 @@ public struct RealityKitGrid {
             fogDensity: fogDensity,
             fogMax: fogMax,
             edgeFadeStart: edgeFadeStart,
+            edgeFadeEnd: edgeFadeEnd,
             edgeFadeReciprocalRange: edgeFadeReciprocalRange,
             minorColor: resolvedMinorColor,
             majorColor: resolvedMajorColor,
@@ -244,6 +245,7 @@ public struct RealityKitGrid {
         fogDensity: Float,
         fogMax: Float,
         edgeFadeStart: Float,
+        edgeFadeEnd: Float,
         edgeFadeReciprocalRange: Float,
         minorColor: SIMD3<Float>,
         majorColor: SIMD3<Float>,
@@ -271,6 +273,7 @@ public struct RealityKitGrid {
                     fogDensity: fogDensity,
                     fogMax: fogMax,
                     edgeFadeStart: edgeFadeStart,
+                    edgeFadeEnd: edgeFadeEnd,
                     edgeFadeReciprocalRange: edgeFadeReciprocalRange,
                     minorColor: minorColor,
                     majorColor: majorColor,
@@ -303,6 +306,7 @@ public struct RealityKitGrid {
                 try sgMaterial.setParameter(name: "fogDensity", value: .float(fogDensity))
                 try sgMaterial.setParameter(name: "fogMax", value: .float(fogMax))
                 try sgMaterial.setParameter(name: "edgeFadeStart", value: .float(edgeFadeStart))
+                try sgMaterial.setParameter(name: "edgeFadeEnd", value: .float(edgeFadeEnd))
                 try sgMaterial.setParameter(name: "edgeFadeReciprocalRange", value: .float(edgeFadeReciprocalRange))
                 try sgMaterial.setParameter(name: "baseOpacity", value: .float(baseOpacity))
                 try sgMaterial.setParameter(name: "lineOpacityScale", value: .float(lineOpacityScale))

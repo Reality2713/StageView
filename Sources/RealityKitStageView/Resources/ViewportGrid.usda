@@ -95,8 +95,9 @@ def Xform "Root"
             )
             float inputs:fogDensity = 0.065
             float inputs:fogMax = 0.9
-            float inputs:edgeFadeStart = 1
-            float inputs:edgeFadeReciprocalRange = 1
+            float inputs:edgeFadeStart = 4
+            float inputs:edgeFadeEnd = 6
+            float inputs:edgeFadeReciprocalRange = 0.5
             color3f inputs:minorColor = (0.34, 0.37, 0.42)
             color3f inputs:majorColor = (0.50, 0.53, 0.57)
             color3f inputs:xAxisColor = (0.32, 0.58, 0.87)
@@ -1138,93 +1139,54 @@ def Xform "Root"
                 float outputs:out
             }
 
-            # ── Edge fade ──
+            # ── Edge fade (exact Euclidean circle, independent of ViewDepth) ──
 
-            def Shader "EdgeXAbs"
-            {
-                uniform token info:id = "ND_absval_float"
-                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/GridPositionX.outputs:out>
-                float outputs:out
-            }
-
-            def Shader "EdgeZAbs"
-            {
-                uniform token info:id = "ND_absval_float"
-                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/GridPositionZ.outputs:out>
-                float outputs:out
-            }
-
-            def Shader "EdgeDistance"
-            {
-                uniform token info:id = "ND_max_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeXAbs.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/EdgeZAbs.outputs:out>
-                float outputs:out
-            }
-
-            def Shader "EdgeDistanceMinor"
-            {
-                uniform token info:id = "ND_min_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeXAbs.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/EdgeZAbs.outputs:out>
-                float outputs:out
-            }
-
-            # MaterialX in RealityKit does not expose a direct length() node here,
-            # so use a close radial approximation instead of the old square fade.
-            def Shader "EdgeDistanceMinorWeighted"
+            def Shader "EdgeXSq"
             {
                 uniform token info:id = "ND_multiply_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeDistanceMinor.outputs:out>
-                float inputs:in2 = 0.55
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/GridPositionX.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/GridPositionX.outputs:out>
                 float outputs:out
             }
 
-            def Shader "EdgeDistanceApproxRadial"
+            def Shader "EdgeZSq"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/GridPositionZ.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/GridPositionZ.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "EdgeRadiusSq"
             {
                 uniform token info:id = "ND_add_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeDistance.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/EdgeDistanceMinorWeighted.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeXSq.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/EdgeZSq.outputs:out>
                 float outputs:out
             }
 
-            def Shader "EdgeDistanceClamped"
+            def Shader "EdgeFadeStartSq"
             {
-                uniform token info:id = "ND_min_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeDistanceApproxRadial.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/ViewDepth.outputs:out>
-                float outputs:out
-            }
-
-            def Shader "EdgeDistancePastStart"
-            {
-                uniform token info:id = "ND_subtract_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeDistanceClamped.outputs:out>
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial.inputs:edgeFadeStart>
                 float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:edgeFadeStart>
                 float outputs:out
             }
 
-            def Shader "EdgeFadeUnclamped"
+            def Shader "EdgeFadeEndSq"
             {
                 uniform token info:id = "ND_multiply_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeDistancePastStart.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:edgeFadeReciprocalRange>
-                float outputs:out
-            }
-
-            def Shader "EdgeFadeNonNegative"
-            {
-                uniform token info:id = "ND_max_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeUnclamped.outputs:out>
-                float inputs:in2 = 0
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial.inputs:edgeFadeEnd>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:edgeFadeEnd>
                 float outputs:out
             }
 
             def Shader "EdgeFadeClamped"
             {
-                uniform token info:id = "ND_min_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeNonNegative.outputs:out>
-                float inputs:in2 = 1
+                uniform token info:id = "ND_smoothstep_float"
+                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/EdgeRadiusSq.outputs:out>
+                float inputs:low.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeStartSq.outputs:out>
+                float inputs:high.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeEndSq.outputs:out>
                 float outputs:out
             }
 
@@ -1236,11 +1198,13 @@ def Xform "Root"
                 float outputs:out
             }
 
+            # Fade origin axes smoothly to zero at the exact same circle boundary
+            # so they never stick out past the circular grid disc or clip hard.
             def Shader "AxisEdgeFadeFactor"
             {
-                uniform token info:id = "ND_max_float"
+                uniform token info:id = "ND_multiply_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/EdgeFadeFactor.outputs:out>
-                float inputs:in2 = 0.7
+                float inputs:in2 = 1
                 float outputs:out
             }
 
