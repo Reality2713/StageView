@@ -427,13 +427,13 @@ def Material "ViewportGridMaterial"
             ]
         ))
 
-        blocks.append(contentsOf: stepMaskBlocks(axis: "X", label: "Minor"))
-        blocks.append(contentsOf: stepMaskBlocks(axis: "Z", label: "Minor"))
-        blocks.append(contentsOf: stepMaskBlocks(axis: "X", label: "Major"))
-        blocks.append(contentsOf: stepMaskBlocks(axis: "Z", label: "Major"))
+        blocks.append(contentsOf: stepMaskBlocks(axis: "X", label: "Minor", halfWidthPx: 0.55))
+        blocks.append(contentsOf: stepMaskBlocks(axis: "Z", label: "Minor", halfWidthPx: 0.55))
+        blocks.append(contentsOf: stepMaskBlocks(axis: "X", label: "Major", halfWidthPx: 0.8))
+        blocks.append(contentsOf: stepMaskBlocks(axis: "Z", label: "Major", halfWidthPx: 0.8))
 
-        blocks.append(contentsOf: axisMaskBlocks(axis: "X", sourceOutput: "outx"))
-        blocks.append(contentsOf: axisMaskBlocks(axis: "Z", sourceOutput: "outz"))
+        blocks.append(contentsOf: axisMaskBlocks(axis: "X", sourceOutput: "outx", halfWidthPx: 1.05))
+        blocks.append(contentsOf: axisMaskBlocks(axis: "Z", sourceOutput: "outz", halfWidthPx: 1.05))
 
         blocks.append(shader("MinorGridMask", id: "ND_max_float", [
             "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXMask.outputs:out>",
@@ -587,20 +587,40 @@ def Material "ViewportGridMaterial"
         ]
     }
 
-    private static func stepMaskBlocks(axis: String, label: String) -> [String] {
+    private static func stepMaskBlocks(axis: String, label: String, halfWidthPx: Float) -> [String] {
         [
-            shader("\(label)\(axis)Fwidth", id: "ND_MTL_fwidth_float", [
+            shader("\(label)\(axis)FwidthRaw", id: "ND_MTL_fwidth_float", [
                 "float inputs:p.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)Scaled.outputs:out>",
                 "float outputs:out"
             ]),
-            shader("\(label)\(axis)LowEdge", id: "ND_subtract_float", [
-                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)Thickness.outputs:out>",
-                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)Fwidth.outputs:out>",
+            shader("\(label)\(axis)Fwidth", id: "ND_max_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)FwidthRaw.outputs:out>",
+                "float inputs:in2 = 0.000001",
+                "float outputs:out"
+            ]),
+            shader("\(label)\(axis)HalfWidth", id: "ND_multiply_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)Fwidth.outputs:out>",
+                "float inputs:in2 = \(usd(halfWidthPx))",
+                "float outputs:out"
+            ]),
+            shader("\(label)\(axis)AABand", id: "ND_multiply_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)Fwidth.outputs:out>",
+                "float inputs:in2 = 0.75",
+                "float outputs:out"
+            ]),
+            shader("\(label)\(axis)LowEdgeRaw", id: "ND_subtract_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)HalfWidth.outputs:out>",
+                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)AABand.outputs:out>",
+                "float outputs:out"
+            ]),
+            shader("\(label)\(axis)LowEdge", id: "ND_max_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)LowEdgeRaw.outputs:out>",
+                "float inputs:in2 = 0",
                 "float outputs:out"
             ]),
             shader("\(label)\(axis)HighEdge", id: "ND_add_float", [
-                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)Thickness.outputs:out>",
-                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)Fwidth.outputs:out>",
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)HalfWidth.outputs:out>",
+                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)AABand.outputs:out>",
                 "float outputs:out"
             ]),
             shader("\(label)\(axis)LowStep", id: "ND_smoothstep_float", [
@@ -625,32 +645,68 @@ def Material "ViewportGridMaterial"
                 "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)HighStep.outputs:out>",
                 "float outputs:out"
             ]),
-            shader("\(label)\(axis)Mask", id: "ND_max_float", [
+            shader("\(label)\(axis)RawMask", id: "ND_max_float", [
                 "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)LowMask.outputs:out>",
                 "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)HighMask.outputs:out>",
+                "float outputs:out"
+            ]),
+            shader("\(label)\(axis)MoireStep", id: "ND_smoothstep_float", [
+                "float inputs:in.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)Fwidth.outputs:out>",
+                "float inputs:low = 0.18",
+                "float inputs:high = 0.5",
+                "float outputs:out"
+            ]),
+            shader("\(label)\(axis)MoireFade", id: "ND_subtract_float", [
+                "float inputs:in1 = 1",
+                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)MoireStep.outputs:out>",
+                "float outputs:out"
+            ]),
+            shader("\(label)\(axis)Mask", id: "ND_multiply_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)RawMask.outputs:out>",
+                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/\(label)\(axis)MoireFade.outputs:out>",
                 "float outputs:out"
             ])
         ]
     }
 
-    private static func axisMaskBlocks(axis: String, sourceOutput: String) -> [String] {
+    private static func axisMaskBlocks(axis: String, sourceOutput: String, halfWidthPx: Float) -> [String] {
         [
             shader("Axis\(axis)Abs", id: "ND_absval_float", [
                 "float inputs:in.connect = </Root/Looks/ViewportGridMaterial/WorldPositionChannels.outputs:\(sourceOutput)>",
                 "float outputs:out"
             ]),
-            shader("Axis\(axis)Fwidth", id: "ND_MTL_fwidth_float", [
+            shader("Axis\(axis)FwidthRaw", id: "ND_MTL_fwidth_float", [
                 "float inputs:p.connect = </Root/Looks/ViewportGridMaterial/WorldPositionChannels.outputs:\(sourceOutput)>",
                 "float outputs:out"
             ]),
-            shader("Axis\(axis)LowEdge", id: "ND_subtract_float", [
-                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisThickness.outputs:out>",
-                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)Fwidth.outputs:out>",
+            shader("Axis\(axis)Fwidth", id: "ND_max_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)FwidthRaw.outputs:out>",
+                "float inputs:in2 = 0.000001",
+                "float outputs:out"
+            ]),
+            shader("Axis\(axis)HalfWidth", id: "ND_multiply_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)Fwidth.outputs:out>",
+                "float inputs:in2 = \(usd(halfWidthPx))",
+                "float outputs:out"
+            ]),
+            shader("Axis\(axis)AABand", id: "ND_multiply_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)Fwidth.outputs:out>",
+                "float inputs:in2 = 0.75",
+                "float outputs:out"
+            ]),
+            shader("Axis\(axis)LowEdgeRaw", id: "ND_subtract_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)HalfWidth.outputs:out>",
+                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)AABand.outputs:out>",
+                "float outputs:out"
+            ]),
+            shader("Axis\(axis)LowEdge", id: "ND_max_float", [
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)LowEdgeRaw.outputs:out>",
+                "float inputs:in2 = 0",
                 "float outputs:out"
             ]),
             shader("Axis\(axis)HighEdge", id: "ND_add_float", [
-                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisThickness.outputs:out>",
-                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)Fwidth.outputs:out>",
+                "float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)HalfWidth.outputs:out>",
+                "float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/Axis\(axis)AABand.outputs:out>",
                 "float outputs:out"
             ]),
             shader("Axis\(axis)ThresholdStep", id: "ND_smoothstep_float", [

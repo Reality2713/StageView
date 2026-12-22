@@ -41,7 +41,8 @@ public struct RealityKitGrid {
         appearance: ViewportAppearance,
         radiusMetersOverride: Double? = nil,
         minorColorOverride: SIMD3<Float>? = nil,
-        majorColorOverride: SIMD3<Float>? = nil
+        majorColorOverride: SIMD3<Float>? = nil,
+        displayScale: Float = 1.0
     ) async -> Entity? {
         guard let url = Bundle.module.url(
             forResource: "ViewportGrid",
@@ -63,7 +64,8 @@ public struct RealityKitGrid {
                 appearance: appearance,
                 radiusMetersOverride: radiusMetersOverride,
                 minorColorOverride: minorColorOverride,
-                majorColorOverride: majorColorOverride
+                majorColorOverride: majorColorOverride,
+                displayScale: displayScale
             )
 
             return entity
@@ -83,7 +85,8 @@ public struct RealityKitGrid {
         appearance: ViewportAppearance,
         radiusMetersOverride: Double? = nil,
         minorColorOverride: SIMD3<Float>? = nil,
-        majorColorOverride: SIMD3<Float>? = nil
+        majorColorOverride: SIMD3<Float>? = nil,
+        displayScale: Float = 1.0
     ) {
         _ = isZUp
         let metrics = metrics(
@@ -147,9 +150,14 @@ public struct RealityKitGrid {
             "viewport_grid_tuning extent_units=\(metrics.worldExtent, format: .fixed(precision: 4)) mpu=\(metrics.metersPerUnit, format: .fixed(precision: 6)) extent_m=\(metrics.worldExtentMeters, format: .fixed(precision: 4)) radius_m=\(metrics.radiusMeters, format: .fixed(precision: 4)) minor_m=\(metrics.minorStepMeters, format: .fixed(precision: 4)) major_m=\(metrics.majorStepMeters, format: .fixed(precision: 4)) fade_start_m=\(metrics.edgeFadeStartMeters, format: .fixed(precision: 4)) fade_end_m=\(metrics.edgeFadeEndMeters, format: .fixed(precision: 4)) fog_density=\(metrics.fogDensity, format: .fixed(precision: 6)) fog_max=\(metrics.fogMax, format: .fixed(precision: 4))"
         )
 
-        // Thickness values live in frac-space. As the world-space step shrinks,
-        // scale them up so the on-screen world-space line width stays stable.
+        // Thickness values live in frac-space (retained for backwards compatibility);
+        // resolution-independent line widths live in physical screen pixels scaled
+        // by displayScale so lines stay constant point-width at every zoom and DPI.
         let thicknessScale = Float(1.0 / minorStep)
+        let resolvedScale = max(displayScale.isFinite ? displayScale : 1.0, 1.0)
+        let minorLineHalfWidthPx = palette.minorLineHalfWidthPt * resolvedScale
+        let majorLineHalfWidthPx = palette.majorLineHalfWidthPt * resolvedScale
+        let axisLineHalfWidthPx = palette.axisLineHalfWidthPt * resolvedScale
 
         // Walk entity tree and set ShaderGraphMaterial parameters.
         setMaterialParameters(
@@ -163,6 +171,9 @@ public struct RealityKitGrid {
             axisOpacityScale: axisOpacityScale,
             minorBaseThickness: palette.minorBaseThickness * thicknessScale,
             majorBaseThickness: palette.majorBaseThickness * thicknessScale,
+            minorLineHalfWidthPx: minorLineHalfWidthPx,
+            majorLineHalfWidthPx: majorLineHalfWidthPx,
+            axisLineHalfWidthPx: axisLineHalfWidthPx,
             fogDensity: fogDensity,
             fogMax: fogMax,
             edgeFadeStart: edgeFadeStart,
@@ -227,6 +238,9 @@ public struct RealityKitGrid {
         axisOpacityScale: Float,
         minorBaseThickness: Float,
         majorBaseThickness: Float,
+        minorLineHalfWidthPx: Float,
+        majorLineHalfWidthPx: Float,
+        axisLineHalfWidthPx: Float,
         fogDensity: Float,
         fogMax: Float,
         edgeFadeStart: Float,
@@ -251,6 +265,9 @@ public struct RealityKitGrid {
                     axisOpacityScale: axisOpacityScale,
                     minorBaseThickness: minorBaseThickness,
                     majorBaseThickness: majorBaseThickness,
+                    minorLineHalfWidthPx: minorLineHalfWidthPx,
+                    majorLineHalfWidthPx: majorLineHalfWidthPx,
+                    axisLineHalfWidthPx: axisLineHalfWidthPx,
                     fogDensity: fogDensity,
                     fogMax: fogMax,
                     edgeFadeStart: edgeFadeStart,
@@ -280,6 +297,9 @@ public struct RealityKitGrid {
                 try sgMaterial.setParameter(name: "axisOpacityScale", value: .float(axisOpacityScale))
                 try sgMaterial.setParameter(name: "minorBaseThickness", value: .float(minorBaseThickness))
                 try sgMaterial.setParameter(name: "majorBaseThickness", value: .float(majorBaseThickness))
+                try sgMaterial.setParameter(name: "minorLineHalfWidthPx", value: .float(minorLineHalfWidthPx))
+                try sgMaterial.setParameter(name: "majorLineHalfWidthPx", value: .float(majorLineHalfWidthPx))
+                try sgMaterial.setParameter(name: "axisLineHalfWidthPx", value: .float(axisLineHalfWidthPx))
                 try sgMaterial.setParameter(name: "fogDensity", value: .float(fogDensity))
                 try sgMaterial.setParameter(name: "fogMax", value: .float(fogMax))
                 try sgMaterial.setParameter(name: "edgeFadeStart", value: .float(edgeFadeStart))
@@ -346,6 +366,9 @@ struct ProceduralGridPalette {
     let zAxisColor: SIMD3<Float>
     let minorBaseThickness: Float
     let majorBaseThickness: Float
+    let minorLineHalfWidthPt: Float
+    let majorLineHalfWidthPt: Float
+    let axisLineHalfWidthPt: Float
     let fogDensity: Float
     let fogMax: Float
     let baseOpacity: Float
@@ -362,6 +385,9 @@ struct ProceduralGridPalette {
             zAxisColor = SIMD3<Float>(1.0, 0.0, 0.0) // Red  → X-axis line (at Z=0)
             minorBaseThickness = 0.0016
             majorBaseThickness = 0.0011
+            minorLineHalfWidthPt = 0.45
+            majorLineHalfWidthPt = 0.7
+            axisLineHalfWidthPt = 0.95
             fogDensity = 0.16
             fogMax = 0.985
             baseOpacity = 0
@@ -374,6 +400,9 @@ struct ProceduralGridPalette {
             zAxisColor = SIMD3<Float>(1.0, 0.0, 0.0) // Red  → X-axis line (at Z=0)
             minorBaseThickness = 0.0014
             majorBaseThickness = 0.00095
+            minorLineHalfWidthPt = 0.45
+            majorLineHalfWidthPt = 0.7
+            axisLineHalfWidthPt = 0.95
             fogDensity = 0.11
             fogMax = 0.97
             baseOpacity = 0

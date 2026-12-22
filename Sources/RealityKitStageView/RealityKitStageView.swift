@@ -83,6 +83,7 @@ private final class RealityViewContentBoundsConverter {
 
 public struct RealityKitStageView: View {
 	@Environment(\.colorScheme) private var colorScheme
+	@Environment(\.displayScale) private var displayScale
 	#if os(visionOS)
 		@Environment(\.physicalMetrics) private var physicalMetrics
 	#endif
@@ -1580,7 +1581,8 @@ public struct RealityKitStageView: View {
 				appearance: resolvedAppearance.viewportAppearance,
 				radiusMetersOverride: gridRadiusOverrideMeters,
 				minorColorOverride: resolvedAppearance.gridMinorColor,
-				majorColorOverride: resolvedAppearance.gridMajorColor
+				majorColorOverride: resolvedAppearance.gridMajorColor,
+				displayScale: Float(displayScale)
 			)
 			alignGrid(existing)
 			// Re-parent if needed when the viewport root is recreated during refreshes.
@@ -1635,7 +1637,8 @@ public struct RealityKitStageView: View {
 				appearance: resolvedAppearance.viewportAppearance,
 				radiusMetersOverride: gridRadiusOverrideMeters(for: runtime.sceneBounds),
 				minorColorOverride: resolvedAppearance.gridMinorColor,
-				majorColorOverride: resolvedAppearance.gridMajorColor
+				majorColorOverride: resolvedAppearance.gridMajorColor,
+				displayScale: Float(displayScale)
 			)
 		else { return }
 

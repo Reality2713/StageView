@@ -69,6 +69,15 @@ def Xform "Root"
             float inputs:majorDepthFactor = 0.0017
             float inputs:minorThicknessMax = 0.0028
             float inputs:majorThicknessMax = 0.0021
+            float inputs:minorLineHalfWidthPx = 0.55 (
+                doc = "Screen-space minor line half-width in physical pixels (scaled by displayScale)."
+            )
+            float inputs:majorLineHalfWidthPx = 0.8 (
+                doc = "Screen-space major line half-width in physical pixels (scaled by displayScale)."
+            )
+            float inputs:axisLineHalfWidthPx = 1.05 (
+                doc = "Screen-space X/Z axis line half-width in physical pixels (scaled by displayScale)."
+            )
             float inputs:axisBaseThicknessWorld = 0.0004 (
                 doc = "Axis half-width in world-space meters at near depth."
             )
@@ -345,28 +354,60 @@ def Xform "Root"
                 float outputs:out
             }
 
-            # ── Minor step masks ──
+            # ── Minor step masks (resolution-independent screen-space fwidth + Moire fade) ──
 
-            def Shader "MinorXFwidth"
+            def Shader "MinorXFwidthRaw"
             {
                 uniform token info:id = "ND_MTL_fwidth_float"
                 float inputs:p.connect = </Root/Looks/ViewportGridMaterial/MinorXScaled.outputs:out>
                 float outputs:out
             }
 
-            def Shader "MinorXLowEdge"
+            def Shader "MinorXFwidth"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXFwidthRaw.outputs:out>
+                float inputs:in2 = 0.000001
+                float outputs:out
+            }
+
+            def Shader "MinorXHalfWidth"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXFwidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:minorLineHalfWidthPx>
+                float outputs:out
+            }
+
+            def Shader "MinorXAABand"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXFwidth.outputs:out>
+                float inputs:in2 = 0.75
+                float outputs:out
+            }
+
+            def Shader "MinorXLowEdgeRaw"
             {
                 uniform token info:id = "ND_subtract_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorXFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorXAABand.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MinorXLowEdge"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXLowEdgeRaw.outputs:out>
+                float inputs:in2 = 0
                 float outputs:out
             }
 
             def Shader "MinorXHighEdge"
             {
                 uniform token info:id = "ND_add_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorXFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorXAABand.outputs:out>
                 float outputs:out
             }
 
@@ -404,7 +445,7 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "MinorXMask"
+            def Shader "MinorXRawMask"
             {
                 uniform token info:id = "ND_max_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXLowMask.outputs:out>
@@ -412,26 +453,83 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "MinorZFwidth"
+            def Shader "MinorXMoireStep"
+            {
+                uniform token info:id = "ND_smoothstep_float"
+                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MinorXFwidth.outputs:out>
+                float inputs:low = 0.18
+                float inputs:high = 0.5
+                float outputs:out
+            }
+
+            def Shader "MinorXMoireFade"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 1
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorXMoireStep.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MinorXMask"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorXRawMask.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorXMoireFade.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MinorZFwidthRaw"
             {
                 uniform token info:id = "ND_MTL_fwidth_float"
                 float inputs:p.connect = </Root/Looks/ViewportGridMaterial/MinorZScaled.outputs:out>
                 float outputs:out
             }
 
-            def Shader "MinorZLowEdge"
+            def Shader "MinorZFwidth"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZFwidthRaw.outputs:out>
+                float inputs:in2 = 0.000001
+                float outputs:out
+            }
+
+            def Shader "MinorZHalfWidth"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZFwidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:minorLineHalfWidthPx>
+                float outputs:out
+            }
+
+            def Shader "MinorZAABand"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZFwidth.outputs:out>
+                float inputs:in2 = 0.75
+                float outputs:out
+            }
+
+            def Shader "MinorZLowEdgeRaw"
             {
                 uniform token info:id = "ND_subtract_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorZFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorZAABand.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MinorZLowEdge"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZLowEdgeRaw.outputs:out>
+                float inputs:in2 = 0
                 float outputs:out
             }
 
             def Shader "MinorZHighEdge"
             {
                 uniform token info:id = "ND_add_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorZFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorZAABand.outputs:out>
                 float outputs:out
             }
 
@@ -469,7 +567,7 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "MinorZMask"
+            def Shader "MinorZRawMask"
             {
                 uniform token info:id = "ND_max_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZLowMask.outputs:out>
@@ -477,28 +575,85 @@ def Xform "Root"
                 float outputs:out
             }
 
-            # ── Major step masks ──
+            def Shader "MinorZMoireStep"
+            {
+                uniform token info:id = "ND_smoothstep_float"
+                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MinorZFwidth.outputs:out>
+                float inputs:low = 0.18
+                float inputs:high = 0.5
+                float outputs:out
+            }
 
-            def Shader "MajorXFwidth"
+            def Shader "MinorZMoireFade"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 1
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorZMoireStep.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MinorZMask"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MinorZRawMask.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MinorZMoireFade.outputs:out>
+                float outputs:out
+            }
+
+            # ── Major step masks (resolution-independent screen-space fwidth + Moire fade) ──
+
+            def Shader "MajorXFwidthRaw"
             {
                 uniform token info:id = "ND_MTL_fwidth_float"
                 float inputs:p.connect = </Root/Looks/ViewportGridMaterial/MajorXScaled.outputs:out>
                 float outputs:out
             }
 
-            def Shader "MajorXLowEdge"
+            def Shader "MajorXFwidth"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXFwidthRaw.outputs:out>
+                float inputs:in2 = 0.000001
+                float outputs:out
+            }
+
+            def Shader "MajorXHalfWidth"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXFwidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:majorLineHalfWidthPx>
+                float outputs:out
+            }
+
+            def Shader "MajorXAABand"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXFwidth.outputs:out>
+                float inputs:in2 = 0.75
+                float outputs:out
+            }
+
+            def Shader "MajorXLowEdgeRaw"
             {
                 uniform token info:id = "ND_subtract_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorXFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorXAABand.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MajorXLowEdge"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXLowEdgeRaw.outputs:out>
+                float inputs:in2 = 0
                 float outputs:out
             }
 
             def Shader "MajorXHighEdge"
             {
                 uniform token info:id = "ND_add_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorXFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorXAABand.outputs:out>
                 float outputs:out
             }
 
@@ -536,7 +691,7 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "MajorXMask"
+            def Shader "MajorXRawMask"
             {
                 uniform token info:id = "ND_max_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXLowMask.outputs:out>
@@ -544,26 +699,83 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "MajorZFwidth"
+            def Shader "MajorXMoireStep"
+            {
+                uniform token info:id = "ND_smoothstep_float"
+                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MajorXFwidth.outputs:out>
+                float inputs:low = 0.18
+                float inputs:high = 0.5
+                float outputs:out
+            }
+
+            def Shader "MajorXMoireFade"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 1
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorXMoireStep.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MajorXMask"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorXRawMask.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorXMoireFade.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MajorZFwidthRaw"
             {
                 uniform token info:id = "ND_MTL_fwidth_float"
                 float inputs:p.connect = </Root/Looks/ViewportGridMaterial/MajorZScaled.outputs:out>
                 float outputs:out
             }
 
-            def Shader "MajorZLowEdge"
+            def Shader "MajorZFwidth"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZFwidthRaw.outputs:out>
+                float inputs:in2 = 0.000001
+                float outputs:out
+            }
+
+            def Shader "MajorZHalfWidth"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZFwidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:majorLineHalfWidthPx>
+                float outputs:out
+            }
+
+            def Shader "MajorZAABand"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZFwidth.outputs:out>
+                float inputs:in2 = 0.75
+                float outputs:out
+            }
+
+            def Shader "MajorZLowEdgeRaw"
             {
                 uniform token info:id = "ND_subtract_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorZFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorZAABand.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MajorZLowEdge"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZLowEdgeRaw.outputs:out>
+                float inputs:in2 = 0
                 float outputs:out
             }
 
             def Shader "MajorZHighEdge"
             {
                 uniform token info:id = "ND_add_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorThickness.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorZFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorZAABand.outputs:out>
                 float outputs:out
             }
 
@@ -601,7 +813,7 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "MajorZMask"
+            def Shader "MajorZRawMask"
             {
                 uniform token info:id = "ND_max_float"
                 float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZLowMask.outputs:out>
@@ -609,7 +821,32 @@ def Xform "Root"
                 float outputs:out
             }
 
-            # ── Axis masks ──
+            def Shader "MajorZMoireStep"
+            {
+                uniform token info:id = "ND_smoothstep_float"
+                float inputs:in.connect = </Root/Looks/ViewportGridMaterial/MajorZFwidth.outputs:out>
+                float inputs:low = 0.18
+                float inputs:high = 0.5
+                float outputs:out
+            }
+
+            def Shader "MajorZMoireFade"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 1
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorZMoireStep.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "MajorZMask"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/MajorZRawMask.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/MajorZMoireFade.outputs:out>
+                float outputs:out
+            }
+
+            # ── Axis masks (resolution-independent screen-space fwidth) ──
 
             def Shader "AxisXAbs"
             {
@@ -618,26 +855,58 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "AxisXFwidth"
+            def Shader "AxisXFwidthRaw"
             {
                 uniform token info:id = "ND_MTL_fwidth_float"
                 float inputs:p.connect = </Root/Looks/ViewportGridMaterial/GridPositionX.outputs:out>
                 float outputs:out
             }
 
-            def Shader "AxisXLowEdge"
+            def Shader "AxisXFwidth"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisXFwidthRaw.outputs:out>
+                float inputs:in2 = 0.000001
+                float outputs:out
+            }
+
+            def Shader "AxisXHalfWidth"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisXFwidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:axisLineHalfWidthPx>
+                float outputs:out
+            }
+
+            def Shader "AxisXAABand"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisXFwidth.outputs:out>
+                float inputs:in2 = 0.75
+                float outputs:out
+            }
+
+            def Shader "AxisXLowEdgeRaw"
             {
                 uniform token info:id = "ND_subtract_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisThicknessWorld.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisXFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisXHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisXAABand.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "AxisXLowEdge"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisXLowEdgeRaw.outputs:out>
+                float inputs:in2 = 0
                 float outputs:out
             }
 
             def Shader "AxisXHighEdge"
             {
                 uniform token info:id = "ND_add_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisThicknessWorld.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisXFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisXHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisXAABand.outputs:out>
                 float outputs:out
             }
 
@@ -696,26 +965,58 @@ def Xform "Root"
                 float outputs:out
             }
 
-            def Shader "AxisZFwidth"
+            def Shader "AxisZFwidthRaw"
             {
                 uniform token info:id = "ND_MTL_fwidth_float"
                 float inputs:p.connect = </Root/Looks/ViewportGridMaterial/GridPositionZ.outputs:out>
                 float outputs:out
             }
 
-            def Shader "AxisZLowEdge"
+            def Shader "AxisZFwidth"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisZFwidthRaw.outputs:out>
+                float inputs:in2 = 0.000001
+                float outputs:out
+            }
+
+            def Shader "AxisZHalfWidth"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisZFwidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial.inputs:axisLineHalfWidthPx>
+                float outputs:out
+            }
+
+            def Shader "AxisZAABand"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisZFwidth.outputs:out>
+                float inputs:in2 = 0.75
+                float outputs:out
+            }
+
+            def Shader "AxisZLowEdgeRaw"
             {
                 uniform token info:id = "ND_subtract_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisThicknessWorld.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisZFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisZHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisZAABand.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "AxisZLowEdge"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisZLowEdgeRaw.outputs:out>
+                float inputs:in2 = 0
                 float outputs:out
             }
 
             def Shader "AxisZHighEdge"
             {
                 uniform token info:id = "ND_add_float"
-                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisThicknessWorld.outputs:out>
-                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisZFwidth.outputs:out>
+                float inputs:in1.connect = </Root/Looks/ViewportGridMaterial/AxisZHalfWidth.outputs:out>
+                float inputs:in2.connect = </Root/Looks/ViewportGridMaterial/AxisZAABand.outputs:out>
                 float outputs:out
             }
 

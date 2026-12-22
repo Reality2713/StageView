@@ -1,4 +1,5 @@
 import Foundation
+import RealityKit
 import Testing
 @testable import RealityKitStageView
 
@@ -107,5 +108,74 @@ struct ViewportTuningTests {
         #expect(high < higher)
         #expect(RealityKitConfiguration.hydraLinearExposureGain(forEV: 1.0)
             < RealityKitConfiguration.hydraLinearExposureGain(forEV: 2.0))
+    }
+
+    @Test @MainActor
+    func proceduralGridMaterialScalesPixelLineWidthsWithDisplayScale() async throws {
+        let entity = try #require(
+            await RealityKitGrid.createProceduralGridEntity(
+                metersPerUnit: 1.0,
+                worldExtent: 2.0,
+                isZUp: false,
+                appearance: .dark,
+                displayScale: 1.0
+            )
+        )
+
+        func floatParameter(_ name: String, on root: Entity) -> Float? {
+            if let model = root.components[ModelComponent.self] {
+                for material in model.materials {
+                    if let sg = material as? ShaderGraphMaterial,
+                       case let .float(value)? = sg.getParameter(name: name)
+                    {
+                        return value
+                    }
+                }
+            }
+            for child in root.children {
+                if let value = floatParameter(name, on: child) {
+                    return value
+                }
+            }
+            return nil
+        }
+
+        let minor1x = try #require(floatParameter("minorLineHalfWidthPx", on: entity))
+        let major1x = try #require(floatParameter("majorLineHalfWidthPx", on: entity))
+        let axis1x = try #require(floatParameter("axisLineHalfWidthPx", on: entity))
+
+        #expect(minor1x > 0)
+        #expect(major1x > minor1x)
+        #expect(axis1x > major1x)
+
+        RealityKitGrid.updateProceduralGrid(
+            entity: entity,
+            metersPerUnit: 1.0,
+            worldExtent: 2.0,
+            isZUp: false,
+            appearance: .dark,
+            displayScale: 2.0
+        )
+
+        let minor2x = try #require(floatParameter("minorLineHalfWidthPx", on: entity))
+        let major2x = try #require(floatParameter("majorLineHalfWidthPx", on: entity))
+        let axis2x = try #require(floatParameter("axisLineHalfWidthPx", on: entity))
+
+        #expect(Swift.abs(minor2x - minor1x * 2.0) < 0.0001)
+        #expect(Swift.abs(major2x - major1x * 2.0) < 0.0001)
+        #expect(Swift.abs(axis2x - axis1x * 2.0) < 0.0001)
+
+        // Non-positive or non-finite displayScale safely clamps to 1.0.
+        RealityKitGrid.updateProceduralGrid(
+            entity: entity,
+            metersPerUnit: 1.0,
+            worldExtent: 2.0,
+            isZUp: false,
+            appearance: .dark,
+            displayScale: 0.0
+        )
+
+        let minorClamped = try #require(floatParameter("minorLineHalfWidthPx", on: entity))
+        #expect(Swift.abs(minorClamped - minor1x) < 0.0001)
     }
 }
